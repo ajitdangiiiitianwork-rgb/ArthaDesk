@@ -1,0 +1,135 @@
+import hashlib
+import secrets
+from decimal import Decimal
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+
+from app import models
+from app.constants import EventType
+from app.database import get_db
+from app.schemas import DepositRequest, UserCreate, UserOut, WalletOut, WalletReplayOut
+
+router = APIRouter(prefix="/users", tags=["Users & Wallet"])
+
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_hex(16)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 100_000)
+    return f"{salt}${dk.hex()}"
+
+
+@router.post("", response_model=UserOut, status_code=status.HTTP_201_CREATED)
+def create_user(payload: UserCreate, db: Session = Depends(get_db)):
+    existing = db.query(models.User).filter(models.User.email == payload.email).first()
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Email is already registered.",
+        )
+
+    starting_cash = Decimal("100000.00")
+
+    user = models.User(
+        email=payload.email,
+        full_name=payload.full_name,
+        hashed_password=hash_password(payload.password),
+    )
+    db.add(user)
+    db.flush()
+
+    wallet = models.Wallet(
+        user_id=user.id,
+        available_cash=starting_cash,
+        locked_cash=Decimal("0.00"),
+    )
+    db.add(wallet)
+
+    event = models.Event(
+        user_id=user.id,
+        aggregate_type="wallet",
+        aggregate_id=str(user.id),
+        event_type=EventType.SANDBOX_INITIALIZED.value,
+        payload={
+            "amount": str(starting_cash),
+            "currency": "INR",
+            "reason": "Initial sandbox balance",
+        },
+    )
+    db.add(event)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+@router.post("/{user_id}/deposit", response_model=WalletOut)
+def deposit_cash(
+    user_id: int,
+    payload: DepositRequest,
+    db: Session = Depends(get_db),
+):
+    wallet = (
+        db.query(models.Wallet)
+        .filter(models.Wallet.user_id == user_id)
+        .with_for_update()
+        .first()
+    )
+    if not wallet:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Wallet not found for this user.",
+        )
+
+    deposit_amount = payload.amount.quantize(Decimal("0.01"))
+    wallet.available_cash += deposit_amount
+
+    event = models.Event(
+        user_id=user_id,
+        aggregate_type="wallet",
+        aggregate_id=str(user_id),
+        event_type=EventType.CASH_DEPOSITED.value,
+        payload={
+            "amount": str(deposit_amount),
+            "currency": "INR",
+        },
+    )
+    db.add(event)
+    db.commit()
+    db.refresh(wallet)
+    return wallet
+
+
+@router.get("/{user_id}/wallet/replay", response_model=WalletReplayOut)
+def replay_wallet(user_id: int, db: Session = Depends(get_db)):
+    wallet = db.query(models.Wallet).filter(models.Wallet.user_id == user_id).first()
+    if not wallet:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Wallet not found for this user.",
+        )
+
+    events = (
+        db.query(models.Event)
+        .filter(
+            models.Event.user_id == user_id,
+            models.Event.aggregate_type == "wallet",
+        )
+        .order_by(models.Event.id.asc())
+        .all()
+    )
+
+    replayed_cash = Decimal("0.00")
+    for ev in events:
+        if ev.event_type in (
+            EventType.SANDBOX_INITIALIZED.value,
+            EventType.CASH_DEPOSITED.value,
+        ):
+            replayed_cash += Decimal(ev.payload["amount"])
+
+    return WalletReplayOut(
+        user_id=user_id,
+        events_replayed=len(events),
+        replayed_available_cash=replayed_cash,
+        projected_available_cash=wallet.available_cash,
+        in_sync=(replayed_cash == wallet.available_cash),
+    )

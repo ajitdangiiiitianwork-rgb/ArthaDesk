@@ -1,0 +1,49 @@
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Depends, HTTPException
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app import models # noqa : F401 (Loads User, Wallet, Event onto Base)
+from app.config import settings
+from app.database import get_db, Base, engine, SessionLocal
+from app.routers import users, stocks
+from app.seed import seed_stocks
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+  Base.metadata.create_all(bind=engine)
+  db = SessionLocal()
+  try:
+    seed_stocks(db)
+  finally:
+    db.close()
+  yield
+
+app = FastAPI(
+  title = f"{settings.APP_NAME} API",
+  description = "Event-sourced Indian wealth & paper-trading platform",
+  version = "0.1.0",
+  lifespan=lifespan,
+)
+
+app.include_router(users.router)
+app.include_router(stocks.router)
+
+@app.get("/health")
+def health_check(db: Session = Depends(get_db)):
+  try:
+    db.execute(text("SELECT 1"))
+    return {
+      "status" : "ok",
+      "service": settings.APP_NAME,
+      "environment": settings.ENVIRONMENT,
+      'database': "connected",
+    }
+
+  except Exception as exc:
+    raise HTTPException(
+      status_code=503,
+      detail=f"Database connection failed : {exc}",
+    )
+
