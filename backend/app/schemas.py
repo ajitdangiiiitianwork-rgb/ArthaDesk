@@ -31,8 +31,8 @@ class DepositRequest(BaseModel):
 class WalletReplayOut(BaseModel):
   user_id: int
   events_replayed: int
-  replayed_available_cash: int
-  projected_available_cash: int
+  replayed_available_cash: Decimal
+  projected_available_cash: Decimal
   in_sync: bool
 
 class StockOut(BaseModel):
@@ -72,3 +72,41 @@ class StockDetailOut(BaseModel):
   prices: list[StockPriceOut]
   news: list[CompanyNewsOut]
 
+class OrderCreate(BaseModel):
+  user_id: int = Field(gt=0)
+  symbol: str = Field(min_length=1, max_length=20)
+  side: OrderSide
+  order_type: OrderType = OrderType.MARKET
+  quantity: int = Field(gt=0, le=100_000)
+  limit_price: Decimal | None = Field(default=None, gt=0, max_digits=18, decimal_places=2)
+
+class OrderOut(BaseModel):
+  id: int
+  user_id: int
+  stock_id: int
+  side: str
+  order_type: str
+  quantity: int
+  limit_price: Decimal | None
+  locked_amount: Decimal
+  status: str
+  created_at: datetime
+  filled_at: datetime | None
+
+  model_config = ConfigDict(from_attributes=True)
+
+class TradeOut(BaseModel):
+  id: int
+  order_id: int
+  user_id: int
+  stock_id: int
+  side: str
+  quantity: int
+  executed_price: Decimal
+  gross_amount: Decimal
+  fee: Decimal
+  net_amount: Decimal
+  realized_pnl: Decimal | None
+  executed_at: datetime
+
+  model_config = ConfigDict(from_attributes=True)

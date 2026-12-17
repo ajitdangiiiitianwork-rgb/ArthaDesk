@@ -5,7 +5,7 @@ import yfinance as yf
 from sqlalchemy.orm import Session
 
 from app import models
-
+from app.services.trading import match_open_limit_orders
 
 def refresh_all_stock_prices(db: Session) -> dict:
     stocks = db.query(models.Stock).all()
@@ -40,8 +40,10 @@ def refresh_all_stock_prices(db: Session) -> dict:
             failed.append(stock.symbol)
 
     db.commit()
+    filled_orders = match_open_limit_orders(db)
     return {
         "updated_count": len(updated),
         "failed_symbols": failed,
+        "limit_orders_filled": filled_orders,
         "updated": updated,
     }
