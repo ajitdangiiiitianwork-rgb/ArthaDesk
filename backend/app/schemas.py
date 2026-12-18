@@ -33,6 +33,8 @@ class WalletReplayOut(BaseModel):
   events_replayed: int
   replayed_available_cash: Decimal
   projected_available_cash: Decimal
+  replayed_locked_cash: Decimal
+  projected_locked_cash: Decimal
   in_sync: bool
 
 class StockOut(BaseModel):
@@ -110,3 +112,38 @@ class TradeOut(BaseModel):
   executed_at: datetime
 
   model_config = ConfigDict(from_attributes=True)
+
+class HoldingItemOut(BaseModel):
+  symbol: str
+  company_name: str
+  sector: str
+  available_qty: int
+  locked_qty: int
+  total_qty: int
+  avg_buy_price: Decimal
+  current_price: Decimal
+  invested_value: Decimal
+  current_value: Decimal
+  unrealized_pnl: Decimal
+  unrealized_pnl_pct: Decimal
+  weight_pct: Decimal
+
+
+class PortfolioOut(BaseModel):
+  user_id: int
+  available_cash: Decimal
+  locked_cash: Decimal
+  total_cash: Decimal
+  total_invested: Decimal
+  total_holdings_value: Decimal
+  total_net_worth: Decimal
+  unrealized_pnl: Decimal
+  realized_pnl: Decimal
+  total_pnl: Decimal
+  win_rate_pct: Decimal
+  total_sell_trades: int
+  best_holding: str | None
+  worst_holding: str | None
+  nifty50_day_change_pct: Decimal | None
+  risk_alerts: list[str]
+  holdings: list[HoldingItemOut]

@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 from app import models
 from app.constants import EventType
 from app.database import get_db
-from app.schemas import DepositRequest, UserCreate, UserOut, WalletOut, WalletReplayOut
+from app.schemas import DepositRequest, UserCreate, UserOut, WalletOut, WalletReplayOut, PortfolioOut, HoldingItemOut
+from app.services.portfolio import build_user_portfolio
 
 router = APIRouter(prefix="/users", tags=["Users & Wallet"])
 
@@ -118,18 +119,41 @@ def replay_wallet(user_id: int, db: Session = Depends(get_db)):
         .all()
     )
 
-    replayed_cash = Decimal("0.00")
+    replayed_available = Decimal("0.00")
+    replayed_locked = Decimal("0.00")
+
     for ev in events:
+        amt = Decimal(ev.payload["amount"])
         if ev.event_type in (
             EventType.SANDBOX_INITIALIZED.value,
             EventType.CASH_DEPOSITED.value,
+            EventType.CASH_CREDITED.value,
         ):
-            replayed_cash += Decimal(ev.payload["amount"])
+            replayed_available += amt
+        elif ev.event_type == EventType.CASH_DEBITED.value:
+            replayed_available -= amt
+        elif ev.event_type == EventType.CASH_LOCKED.value:
+            replayed_available -= amt
+            replayed_locked += amt
+        elif ev.event_type == EventType.CASH_UNLOCKED.value:
+            replayed_locked -= amt
+            replayed_available += amt
+
+    in_sync = (
+        replayed_available == wallet.available_cash
+        and replayed_locked == wallet.locked_cash
+    )
 
     return WalletReplayOut(
         user_id=user_id,
         events_replayed=len(events),
-        replayed_available_cash=replayed_cash,
+        replayed_available_cash=replayed_available,
         projected_available_cash=wallet.available_cash,
-        in_sync=(replayed_cash == wallet.available_cash),
+        replayed_locked_cash=replayed_locked,
+        projected_locked_cash=wallet.locked_cash,
+        in_sync=in_sync,
     )
+
+@router.get("/{user_id}/portfolio", response_model=PortfolioOut)
+def get_portfolio(user_id: int, db: Session = Depends(get_db)):
+    return build_user_portfolio(db, user_id)
