@@ -25,6 +25,10 @@ class UserOut(BaseModel):
 
   model_config = ConfigDict(from_attributes=True)
 
+class TokenOut(BaseModel):
+  access_token: str
+  token_type: str = "bearer"
+
 class DepositRequest(BaseModel):
   amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
 
@@ -75,7 +79,6 @@ class StockDetailOut(BaseModel):
   news: list[CompanyNewsOut]
 
 class OrderCreate(BaseModel):
-  user_id: int = Field(gt=0)
   symbol: str = Field(min_length=1, max_length=20)
   side: OrderSide
   order_type: OrderType = OrderType.MARKET

@@ -5,6 +5,8 @@ class Settings(BaseSettings):
   ENVIRONMENT: str = "development"
   DATABASE_URL: str
   NEWS_API_KEY: str = ""
+  SECRET_KEY: str
+  ACCESS_TOKEN_EXPIRE_MINUTES: int = 240
 
   model_config = SettingsConfigDict(
     env_file=".env",

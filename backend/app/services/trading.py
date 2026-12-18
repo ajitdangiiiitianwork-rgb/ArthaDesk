@@ -31,7 +31,7 @@ def _get_tradable_stock(db: Session, symbol : str) -> models.Stock:
 
   return stock
 
-def _execute_market_buy(db: Session, wallet: models.Wallet, stock: models.Stock, quantity: int, order_type: OrderType.MARKET, limit_price: Decimal | None) -> models.Order:
+def _execute_market_buy(db: Session, wallet: models.Wallet, stock: models.Stock, quantity: int,  order_type: OrderType=OrderType.MARKET,limit_price: Decimal | None = None,) -> models.Order:
   now = datetime.now(timezone.utc)
   exec_price = stock.current_price
   gross = (exec_price * quantity).quantize(Decimal("0.01"))
@@ -136,8 +136,8 @@ def _execute_market_sell(
     wallet: models.Wallet,
     stock: models.Stock,
     quantity: int,
-    order_type: OrderType.MARKET,
-    limit_price: Decimal |None,
+    order_type: OrderType=OrderType.MARKET,
+    limit_price: Decimal |None = None,
 ) -> models.Order:
     now = datetime.now(timezone.utc)
     holding = (

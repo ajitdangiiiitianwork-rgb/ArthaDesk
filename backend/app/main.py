@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app import models # noqa : F401 (Loads User, Wallet, Event onto Base)
 from app.config import settings
 from app.database import get_db, Base, engine, SessionLocal
-from app.routers import users, stocks, orders
+from app.routers import users, stocks, orders, auth
 from app.seed import seed_stocks
 
 @asynccontextmanager
@@ -30,6 +30,7 @@ app = FastAPI(
 app.include_router(users.router)
 app.include_router(stocks.router)
 app.include_router(orders.router)
+app.include_router(auth.router)
 
 @app.get("/health")
 def health_check(db: Session = Depends(get_db)):

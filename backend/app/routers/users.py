@@ -10,14 +10,9 @@ from app.constants import EventType
 from app.database import get_db
 from app.schemas import DepositRequest, UserCreate, UserOut, WalletOut, WalletReplayOut, PortfolioOut, HoldingItemOut
 from app.services.portfolio import build_user_portfolio
+from app.auth import get_current_user, hash_password
 
 router = APIRouter(prefix="/users", tags=["Users & Wallet"])
-
-
-def hash_password(password: str) -> str:
-    salt = secrets.token_hex(16)
-    dk = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 100_000)
-    return f"{salt}${dk.hex()}"
 
 
 @router.post("", response_model=UserOut, status_code=status.HTTP_201_CREATED)
@@ -63,15 +58,15 @@ def create_user(payload: UserCreate, db: Session = Depends(get_db)):
     return user
 
 
-@router.post("/{user_id}/deposit", response_model=WalletOut)
+@router.post("/me/deposit", response_model=WalletOut)
 def deposit_cash(
-    user_id: int,
     payload: DepositRequest,
+    current_user: models.User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     wallet = (
         db.query(models.Wallet)
-        .filter(models.Wallet.user_id == user_id)
+        .filter(models.Wallet.user_id == current_user.id)
         .with_for_update()
         .first()
     )
@@ -85,9 +80,9 @@ def deposit_cash(
     wallet.available_cash += deposit_amount
 
     event = models.Event(
-        user_id=user_id,
+        user_id=current_user.id,
         aggregate_type="wallet",
-        aggregate_id=str(user_id),
+        aggregate_id=str(current_user.id),
         event_type=EventType.CASH_DEPOSITED.value,
         payload={
             "amount": str(deposit_amount),
@@ -100,9 +95,9 @@ def deposit_cash(
     return wallet
 
 
-@router.get("/{user_id}/wallet/replay", response_model=WalletReplayOut)
-def replay_wallet(user_id: int, db: Session = Depends(get_db)):
-    wallet = db.query(models.Wallet).filter(models.Wallet.user_id == user_id).first()
+@router.get("/me/wallet/replay", response_model=WalletReplayOut)
+def replay_wallet(current_user: models.User=Depends(get_current_user), db: Session = Depends(get_db)):
+    wallet = db.query(models.Wallet).filter(models.Wallet.user_id == current_user.id).first()
     if not wallet:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -112,7 +107,7 @@ def replay_wallet(user_id: int, db: Session = Depends(get_db)):
     events = (
         db.query(models.Event)
         .filter(
-            models.Event.user_id == user_id,
+            models.Event.user_id == current_user.id,
             models.Event.aggregate_type == "wallet",
         )
         .order_by(models.Event.id.asc())
@@ -145,7 +140,7 @@ def replay_wallet(user_id: int, db: Session = Depends(get_db)):
     )
 
     return WalletReplayOut(
-        user_id=user_id,
+        user_id=current_user.id,
         events_replayed=len(events),
         replayed_available_cash=replayed_available,
         projected_available_cash=wallet.available_cash,
@@ -154,6 +149,6 @@ def replay_wallet(user_id: int, db: Session = Depends(get_db)):
         in_sync=in_sync,
     )
 
-@router.get("/{user_id}/portfolio", response_model=PortfolioOut)
-def get_portfolio(user_id: int, db: Session = Depends(get_db)):
-    return build_user_portfolio(db, user_id)
+@router.get("/me/portfolio", response_model=PortfolioOut)
+def get_portfolio(current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return build_user_portfolio(db, current_user.id)
