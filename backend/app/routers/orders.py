@@ -6,7 +6,7 @@ from app.database import get_db
 from app.schemas import OrderCreate, OrderOut, TradeOut
 from app.services.trading import place_order, cancel_order, match_open_limit_orders
 from app.auth import get_current_user
-from app.metrics import ORDERS_PROCESSES_TOTAL
+from app.metrics import ORDERS_PROCESSED_TOTAL
 
 router = APIRouter(prefix="/orders", tags=["Orders & Trades"])
 
