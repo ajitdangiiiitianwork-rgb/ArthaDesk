@@ -23,7 +23,7 @@ def submit_order(payload: OrderCreate, current_user: models.User=Depends(get_cur
         limit_price=payload.limit_price,
     )
 
-    ORDERS_PROCESSES_TOTAL.labels(
+    ORDERS_PROCESSED_TOTAL.labels(
         side=order.side, order_type=order.order_type, status=order.status
     ).inc()
     return order
