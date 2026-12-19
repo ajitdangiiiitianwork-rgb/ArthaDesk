@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Depends, HTTPException
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+from prometheus_fastapi_instrumentator import Instrumentator
 
 from app import models # noqa : F401 (Loads User, Wallet, Event onto Base)
 from app.config import settings
@@ -26,6 +27,8 @@ app = FastAPI(
   version = "0.1.0",
   lifespan=lifespan,
 )
+
+Instrumentator().instrument(app).expose(app, tags=["Monitoring"])
 
 app.include_router(users.router)
 app.include_router(stocks.router)

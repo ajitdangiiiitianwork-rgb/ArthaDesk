@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.services.trading import match_open_limit_orders
+from app.cache import cache_delete_prefix
 
 def refresh_all_stock_prices(db: Session) -> dict:
     stocks = db.query(models.Stock).all()
@@ -41,6 +42,7 @@ def refresh_all_stock_prices(db: Session) -> dict:
 
     db.commit()
     filled_orders = match_open_limit_orders(db)
+    cache_delete_prefix("stocks:")
     return {
         "updated_count": len(updated),
         "failed_symbols": failed,

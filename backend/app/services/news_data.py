@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.config import settings
+from app.cache import cache_delete_prefix
 
 
 def _parse_iso_datetime(value: str | None) -> datetime | None:
@@ -110,6 +111,7 @@ def refresh_company_news(db: Session, symbol: str | None = None) -> dict:
             continue
 
     db.commit()
+    cache_delete_prefix("stocks:detail:")
     return {
         "stocks_checked": len(stocks),
         "new_articles_saved": saved_count,
