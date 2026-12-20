@@ -241,3 +241,77 @@ def test_limit_sell_auto_trigger_updates_realized_pnl(client, db_session):
 
   replay = client.get("/users/me/wallet/replay", headers=headers).json()
   assert replay["in_sync"] is True
+
+
+def test_sandbox_reset_and_events_stay_in_sync(client, db_session):
+  headers = _signup_and_login(client)
+  _seed_tcs(db_session, price="2500.00")
+
+  client.post(
+    "/orders",
+    json={"symbol": "TCS", "side": "BUY", "order_type": "MARKET", "quantity": 1},
+    headers=headers,
+  )
+  client.post(
+    "/orders",
+    json={"symbol": "TCS", "side": "BUY", "order_type": "LIMIT", "quantity": 1, "limit_price": "2000.00"},
+    headers=headers,
+  )
+
+  reset_res = client.post("/users/me/reset", headers=headers)
+  assert reset_res.status_code == 200
+  assert reset_res.json()["available_cash"] == "100000.00"
+  assert reset_res.json()["locked_cash"] == "0.00"
+
+  portfolio = client.get("/users/me/portfolio", headers=headers).json()
+  assert portfolio["holdings"] == []
+
+  replay = client.get("/users/me/wallet/replay", headers=headers).json()
+  assert replay["in_sync"] is True
+
+  events_res = client.get("/users/me/events", headers=headers)
+  assert events_res.status_code == 200
+  assert events_res.json()[0]["event_type"] == "SANDBOX_RESET"
+
+
+def test_forgot_and_reset_password_flow(client):
+  _signup_and_login(client, email="reset@example.com")
+
+  forgot = client.post("/auth/forgot-password", json={"email": "reset@example.com"})
+  assert forgot.status_code == 200
+  token = forgot.json()["dev_reset_token"]
+  assert token
+
+  reset = client.post(
+    "/auth/reset-password",
+    json={"token": token, "new_password": "newpassword456"},
+  )
+  assert reset.status_code == 200
+
+  # Old password fails, new password works
+  old_login = client.post("/auth/login", data={"username": "reset@example.com", "password": "password123"})
+  assert old_login.status_code == 401
+  new_login = client.post("/auth/login", data={"username": "reset@example.com", "password": "newpassword456"})
+  assert new_login.status_code == 200
+
+
+def test_news_feed_returns_company_articles(client, db_session):
+  tcs = _seed_tcs(db_session, price="2500.00")
+  db_session.add(
+    models.CompanyNews(
+      stock_id=tcs.id,
+      title="TCS signs multi-year cloud transformation deal",
+      summary="Major enterprise deal announced in Q4.",
+      image_url="https://example.com/tcs.jpg",
+      article_url="https://example.com/article-1",
+      source_name="Mint",
+    )
+  )
+  db_session.commit()
+
+  res = client.get("/stocks/news/feed")
+  assert res.status_code == 200
+  data = res.json()
+  assert len(data) == 1
+  assert data[0]["symbol"] == "TCS"
+  assert data[0]["image_url"] == "https://example.com/tcs.jpg"

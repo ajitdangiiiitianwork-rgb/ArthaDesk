@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, status, Response
 from sqlalchemy.orm import Session
 from celery.result import AsyncResult
@@ -7,8 +9,8 @@ from app.tasks import task_refresh_prices
 from app import models
 from app.cache import cache_get, cache_set
 from app.database import get_db
-from app.schemas import StockDetailOut, StockOut
-from app.services.market_data import refresh_all_stock_prices
+from app.schemas import CompanyNewsFeedItemOut, StockDetailOut, StockHistoryPointOut, StockOut
+from app.services.market_data import get_stock_history, refresh_all_stock_prices
 from app.services.news_data import refresh_company_news
 from app.metrics import CACHE_EVENTS_TOTAL
 
@@ -70,6 +72,58 @@ def get_task_status(task_id: str):
         "result": result.result if result.ready() else None
     }
 
+@router.get("/news/feed", response_model=list[CompanyNewsFeedItemOut])
+def get_news_feed(
+    symbol: str | None = None,
+    limit: int = 30,
+    db: Session = Depends(get_db),
+):
+    query = db.query(models.CompanyNews, models.Stock).join(
+        models.Stock, models.CompanyNews.stock_id == models.Stock.id
+    )
+    if symbol:
+        query = query.filter(models.Stock.symbol == symbol.strip().upper())
+
+    rows = (
+        query.order_by(
+            models.CompanyNews.published_at.desc().nullslast(),
+            models.CompanyNews.id.desc(),
+        )
+        .limit(min(max(limit, 1), 100))
+        .all()
+    )
+    return [
+        CompanyNewsFeedItemOut(
+            id=news.id,
+            symbol=stock.symbol,
+            company_name=stock.company_name,
+            title=news.title,
+            summary=news.summary,
+            image_url=news.image_url,
+            article_url=news.article_url,
+            source_name=news.source_name,
+            published_at=news.published_at,
+        )
+        for news, stock in rows
+    ]
+
+
+@router.get("/{symbol}/history", response_model=list[StockHistoryPointOut])
+def get_history(
+    symbol: str,
+    range: Literal["1D", "1W", "1M", "1Y", "ALL"] = "1M",
+    db: Session = Depends(get_db),
+):
+    clean_symbol = symbol.strip().upper()
+    stock = db.query(models.Stock).filter(models.Stock.symbol == clean_symbol).first()
+    if not stock:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Stock '{clean_symbol}' not found.",
+        )
+    return get_stock_history(db, stock, range)
+
+
 @router.get("/{symbol}", response_model=StockDetailOut)
 def get_stock_detail(symbol: str, response: Response, db: Session = Depends(get_db)):
     clean_symbol = symbol.strip().upper()
@@ -77,7 +131,7 @@ def get_stock_detail(symbol: str, response: Response, db: Session = Depends(get_
 
     cached = cache_get(cache_key)
     if cached is not None:
-        CACHE_EVENTS_TOTAL.labels(endpoint="list", result="hit").inc()
+        CACHE_EVENTS_TOTAL.labels(endpoint="detail", result="hit").inc()
         response.headers["X-Cache"] = "HIT"
         return cached
 
@@ -119,6 +173,6 @@ def get_stock_detail(symbol: str, response: Response, db: Session = Depends(get_
     ).model_dump(mode="json")
 
     cache_set(cache_key, detail, ttl_seconds=60)
-    CACHE_EVENTS_TOTAL.labels(endpoint="list", result="miss").inc()
+    CACHE_EVENTS_TOTAL.labels(endpoint="detail", result="miss").inc()
     response.headers["X-Cache"] = "MISS"
     return detail

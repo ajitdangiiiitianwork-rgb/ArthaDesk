@@ -150,3 +150,45 @@ class PortfolioOut(BaseModel):
   nifty50_day_change_pct: Decimal | None
   risk_alerts: list[str]
   holdings: list[HoldingItemOut]
+
+
+class EventOut(BaseModel):
+  id: int
+  aggregate_type: str
+  aggregate_id: str
+  event_type: str
+  payload: dict
+  created_at: datetime
+
+  model_config = ConfigDict(from_attributes=True)
+
+
+class StockHistoryPointOut(BaseModel):
+  price: Decimal
+  recorded_at: datetime
+
+
+class CompanyNewsFeedItemOut(BaseModel):
+  id: int
+  symbol: str
+  company_name: str
+  title: str
+  summary: str | None
+  image_url: str | None
+  article_url: str
+  source_name: str | None
+  published_at: datetime | None
+
+
+class ForgotPasswordRequest(BaseModel):
+  email: str = Field(min_length=5, max_length=255)
+
+
+class ForgotPasswordOut(BaseModel):
+  message: str
+  dev_reset_token: str | None = None
+
+
+class ResetPasswordRequest(BaseModel):
+  token: str = Field(min_length=8, max_length=128)
+  new_password: str = Field(min_length=6, max_length=100)

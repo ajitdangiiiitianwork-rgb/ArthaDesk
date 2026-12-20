@@ -14,6 +14,7 @@ class EventType(str, Enum):
   ORDER_PLACED = "ORDER_PLACED"
   ORDER_CANCELLED = "ORDER_CANCELLED"
   TRADE_EXECUTED = "TRADE_EXECUTED"
+  SANDBOX_RESET = "SANDBOX_RESET"
 
 class OrderSide(str, Enum):
   BUY = "BUY"

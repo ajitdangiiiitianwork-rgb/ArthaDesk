@@ -1,6 +1,6 @@
 from prometheus_client import Counter
 
-ORDERS_PROCESSES_TOTAL = Counter(
+ORDERS_PROCESSED_TOTAL = Counter(
   "arthadesk_orders_total",
   "Total trading orders processed by Arthadesk",
   ["side", "order_type", "status"],
