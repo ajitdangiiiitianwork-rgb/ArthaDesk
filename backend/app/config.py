@@ -8,6 +8,7 @@ class Settings(BaseSettings):
   SECRET_KEY: str
   ACCESS_TOKEN_EXPIRE_MINUTES: int = 240
   REDIS_URL: str = "redis://localhost:6379/0"
+  CORS_ORIGIN: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost"
 
   model_config = SettingsConfigDict(
     env_file=".env",
